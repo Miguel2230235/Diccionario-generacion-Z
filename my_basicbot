@@ -1,0 +1,56 @@
+import discord
+from discord.ext import commands
+import random
+import string
+
+# -------- CONFIG --------
+intents = discord.Intents.default()
+intents.message_content = True
+
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+
+# -------- FUNCIONES --------
+def gen_pass(size=8):
+    chars = string.ascii_letters + string.digits
+    return ''.join(random.choice(chars) for _ in range(size))
+
+
+# -------- COMANDOS --------
+
+@bot.command()
+async def ping(ctx):
+    await ctx.send("🏓 Pong!")
+
+
+@bot.command()
+async def passgen(ctx, size: int = 8):
+    if size < 4:
+        return await ctx.send("⚠ La contraseña debe tener al menos **4** caracteres.")
+    await ctx.send(f"🔐 Tu contraseña: `{gen_pass(size)}`")
+
+
+@bot.command()
+async def coin(ctx):
+    resultado = random.choice(["Cara", "Cruz"])
+    await ctx.send(f"La moneda cayó en **{resultado}**")
+
+
+@bot.command(name="helpme")
+async def helpme(ctx):
+    embed = discord.Embed(
+        title="Lista de Comandos",
+        description="Aquí tienes los comandos disponibles:",
+        color=0x5865F2
+    )
+
+    embed.add_field(name="`!ping`", value="Prueba que el bot responde.", inline=False)
+    embed.add_field(name="`!passgen [n]`", value="Genera una contraseña de longitud n.", inline=False)
+    embed.add_field(name="`!coin`", value="Lanza una moneda (Cara/Cruz).", inline=False)
+    embed.add_field(name="`!helpme`", value="Muestra esta ayuda.", inline=False)
+
+    embed.set_footer(text="Bot en desarrollo · Puedes mejorarlo cuando quieras")
+
+    await ctx.send(embed=embed)
+
+bot.run('TOKEN')
