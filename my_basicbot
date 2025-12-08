@@ -1,4 +1,5 @@
 import discord
+import os
 from discord.ext import commands
 import random
 import string
@@ -6,14 +7,52 @@ import string
 # -------- CONFIG --------
 intents = discord.Intents.default()
 intents.message_content = True
+intents.members = True  # necesario para userinfo y eventos
 
-bot = commands.Bot(command_prefix="!", intents=intents)
+def get_prefix(bot, message):
+    return "!"  # puedes hacerlo configurable si quieres
+
+bot = commands.Bot(command_prefix=get_prefix, intents=intents)
+
+
+# -------- EVENTO: BOT LISTO --------
+@bot.event
+async def on_ready():
+    print(f"Bot conectado como {bot.user}")
+    await bot.change_presence(activity=discord.Game("¡Listo para ayudar!"))
 
 
 # -------- FUNCIONES --------
 def gen_pass(size=8):
     chars = string.ascii_letters + string.digits
     return ''.join(random.choice(chars) for _ in range(size))
+
+
+def obtener_categorias():
+    base = "memes"
+    if not os.path.exists(base):
+        os.makedirs(base)
+    return [
+        folder for folder in os.listdir(base)
+        if os.path.isdir(os.path.join(base, folder))
+    ]
+
+
+def obtener_meme_categoria(categoria):
+    ruta = os.path.join("memes", categoria)
+    if not os.path.exists(ruta):
+        return None, "❌ Esa categoría no existe."
+
+    archivos = [
+        img for img in os.listdir(ruta)
+        if img.lower().endswith((".jpg", ".jpeg", ".png", ".gif"))
+    ]
+
+    if not archivos:
+        return None, "⚠ Esa categoría no tiene imágenes aún."
+
+    archivo = random.choice(archivos)
+    return os.path.join(ruta, archivo), None
 
 
 # -------- COMANDOS --------
@@ -32,25 +71,114 @@ async def passgen(ctx, size: int = 8):
 
 @bot.command()
 async def coin(ctx):
-    resultado = random.choice(["Cara", "Cruz"])
+    resultado = random.choice(["Cara ✨", "Cruz 🔄"])
     await ctx.send(f"La moneda cayó en **{resultado}**")
 
 
+# --- NUEVO SISTEMA DE MEMES ---
+@bot.command()
+async def meme(ctx, categoria=None):
+    if categoria is None:
+        return await ctx.send("❗ Usa `!categorias` para ver las categorías disponibles.")
+
+    ruta, error = obtener_meme_categoria(categoria)
+    if error:
+        return await ctx.send(error)
+
+    with open(ruta, "rb") as f:
+        archivo = discord.File(f)
+
+    await ctx.send(file=archivo)
+
+
+@bot.command()
+async def categorias(ctx):
+    cats = obtener_categorias()
+    if not cats:
+        return await ctx.send("⚠ No hay categorías. Crea carpetas dentro de `memes/`.")
+
+    lista = "\n".join([f"• `{c}`" for c in cats])
+    await ctx.send(f"📂 **Categorías disponibles:**\n\n{lista}")
+
+
+# --- MANTENGO TU COMANDO ORIGINAL MEM PERO NOTIFICA QUE CAMBIÓ ---
+@bot.command()
+async def mem(ctx):
+    await ctx.send("❗ El comando `!mem` fue reemplazado por `!meme <categoria>`.\nUsa `!categorias` para ver las disponibles.")
+
+
+@bot.command(name="serverinfo")
+async def serverinfo(ctx):
+    server = ctx.guild
+    embed = discord.Embed(
+        title="📊 Información del Servidor",
+        color=discord.Color.blue()
+    )
+    embed.add_field(name="Nombre", value=server.name, inline=False)
+    embed.add_field(name="Miembros", value=server.member_count, inline=False)
+    embed.add_field(name="ID", value=server.id, inline=False)
+    await ctx.send(embed=embed)
+
+
+@bot.command(name="userinfo")
+async def userinfo(ctx, member: discord.Member = None):
+    member = member or ctx.author
+
+    embed = discord.Embed(
+        title=f"👤 Información de {member.name}",
+        color=discord.Color.green()
+    )
+    embed.add_field(name="ID", value=member.id, inline=False)
+    embed.add_field(name="Cuenta creada", value=member.created_at.strftime("%d/%m/%Y"), inline=False)
+    embed.add_field(name="Se unió el", value=member.joined_at.strftime("%d/%m/%Y"), inline=False)
+
+    await ctx.send(embed=embed)
+
+
+@bot.command()
+async def clear(ctx, amount: int = 5):
+    if amount > 50:
+        return await ctx.send("⚠ El máximo permitido es 50 mensajes.")
+
+    deleted = await ctx.channel.purge(limit=amount)
+    await ctx.send(f"🧹 Se eliminaron {len(deleted)} mensajes.", delete_after=3)
+
+
+# -------- AYUDA CUSTOM --------
 @bot.command(name="helpme")
 async def helpme(ctx):
     embed = discord.Embed(
-        title="Lista de Comandos",
-        description="Aquí tienes los comandos disponibles:",
+        title="📘 Lista de Comandos",
+        description="Comandos divididos por categorías",
         color=0x5865F2
     )
 
-    embed.add_field(name="`!ping`", value="Prueba que el bot responde.", inline=False)
-    embed.add_field(name="`!passgen [n]`", value="Genera una contraseña de longitud n.", inline=False)
-    embed.add_field(name="`!coin`", value="Lanza una moneda (Cara/Cruz).", inline=False)
-    embed.add_field(name="`!helpme`", value="Muestra esta ayuda.", inline=False)
+    embed.add_field(
+        name="🧰 Básicos",
+        value="`!ping`, `!helpme`, `!serverinfo`, `!userinfo`",
+        inline=False
+    )
 
-    embed.set_footer(text="Bot en desarrollo · Puedes mejorarlo cuando quieras")
+    embed.add_field(
+        name="🎲 Diversión",
+        value="`!coin`, `!passgen [n]`, `!categorias`, `!meme <categoria>`",
+        inline=False
+    )
+
+    embed.add_field(
+        name="🛠 Moderación",
+        value="`!clear [cantidad]`",
+        inline=False
+    )
+
+    embed.set_footer(text="Bot profesional y mejorado 🔥")
 
     await ctx.send(embed=embed)
+
+
+# -------- MANEJO DE ERRORES --------
+@bot.event
+async def on_command_error(ctx, error):
+    await ctx.send(f"❌ Error: {str(error)}")
 
 bot.run('TOKEN')
